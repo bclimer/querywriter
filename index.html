@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>API → PowerShell Snippet Builder</title>
+    <link rel="stylesheet" href="style.css" />
+    <meta name="description" content="Generate Invoke-RestMethod and cURL snippets fast." />
+    <meta http-equiv="Permissions-Policy" content="clipboard-write=(self)">
+</head>
+
+<body>
+    <header class="app-header">
+        <h1>API → PowerShell Snippet Builder</h1>
+        <p class="tagline">Enter method + URL; optionally add params, headers, body, auth. Get copy‑pasteable snippets.
+        </p>
+    </header>
+
+    <main class="app">
+        <!-- LEFT: FORM -->
+        <section class="left">
+            <fieldset class="card">
+                <legend>Request</legend>
+                <div class="row">
+                    <label for="method">Method</label>
+                    <select id="method">
+                        <option>GET</option>
+                        <option>POST</option>
+                        <option>PUT</option>
+                        <option>PATCH</option>
+                        <option>DELETE</option>
+                        <option>HEAD</option>
+                        <option>OPTIONS</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <label for="url">URL</label>
+                    <input id="url" type="url" placeholder="https://api.example.com/v1/things" />
+                </div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Query Parameters</legend>
+                <div id="qp-rows" class="kv-rows" aria-label="Query parameters table"></div>
+                <div class="row right">
+                    <button type="button" class="secondary" id="add-qparam">+ Param</button>
+                </div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Headers</legend>
+                <div id="hdr-rows" class="kv-rows" aria-label="Headers table"></div>
+                <div class="row right">
+                    <button type="button" class="secondary" id="add-header">+ Header</button>
+                </div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Body</legend>
+                <div class="tabs" role="tablist" aria-label="Body mode tabs">
+                    <button class="tab active" data-tab="json">JSON</button>
+                    <button class="tab" data-tab="raw">Raw</button>
+                </div>
+                <div id="body-json" class="tabpanel active" role="tabpanel" aria-labelledby="json">
+                    <div class="editor-toolbar">
+                        <label><input type="checkbox" id="use-ct-json" checked> Auto Content-Type:
+                            application/json</label>
+                        <label><input type="checkbox" id="use-converttojson" checked> Use ConvertTo-Json</label>
+                        <label class="ml"><span>Depth</span>
+                            <input type="number" id="ctj-depth" value="4" min="1" max="64" />
+                        </label>
+                    </div>
+                    <div id="monaco-container" class="editor"></div>
+                    <textarea id="json-fallback" class="editor hidden" aria-label="JSON body fallback editor"
+                        spellcheck="false">{
+  "example": "value"
+}</textarea>
+                    <div id="json-status" class="status ok" role="status">JSON looks good.</div>
+                </div>
+                <div id="body-raw" class="tabpanel" role="tabpanel" aria-labelledby="raw">
+                    <textarea id="raw-body" class="editor" placeholder="Raw request body..."
+                        spellcheck="false"></textarea>
+                </div>
+                <div class="hint" id="hint-body">Tip: For JSON, prefer the JSON tab. Raw mode sends text as‑is.</div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Auth</legend>
+                <div class="row">
+                    <label for="auth">Type</label>
+                    <select id="auth">
+                        <option value="none">None</option>
+                        <option value="basic">Basic (username/password)</option>
+                        <option value="bearer">Bearer (token)</option>
+                    </select>
+                </div>
+                <div class="row auth auth-basic hidden">
+                    <label for="basic-user">Username</label>
+                    <input id="basic-user" autocomplete="username" />
+                </div>
+                <div class="row auth auth-basic hidden">
+                    <label for="basic-pass">Password</label>
+                    <input id="basic-pass" type="password" autocomplete="current-password" />
+                </div>
+                <div class="row auth auth-bearer hidden">
+                    <label for="bearer-token">Token</label>
+                    <input id="bearer-token" autocomplete="off" placeholder="eyJhbGciOi..." />
+                </div>
+                <div class="hint" id="hint-auth">Hint: Bearer adds <code>Authorization: Bearer &lt;token&gt;</code>.
+                    Basic encodes <code>username:password</code> to Base64.</div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Options</legend>
+                <div class="grid-2">
+                    <label>TimeoutSec <input id="timeout" type="number" min="1" placeholder="e.g. 30" /></label>
+                    <label>Proxy <input id="proxy" placeholder="http://host:port" /></label>
+                    <label><input type="checkbox" id="follow-redirects"> Follow redirects</label>
+                    <label>Max Redirection <input id="max-redir" type="number" min="1" placeholder="5" /></label>
+                    <label><input type="checkbox" id="skip-cert"> Skip certificate check (advanced)</label>
+                </div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend>Presets</legend>
+                <div class="row gap">
+                    <button id="save-preset" type="button">Save preset</button>
+                    <label class="file-btn">
+                        <input id="load-preset" type="file" accept="application/json" />Load preset
+                    </label>
+                </div>
+            </fieldset>
+        </section>
+
+        <!-- RIGHT: OUTPUTS -->
+        <section class="right">
+            <div class="tabs" role="tablist" aria-label="Output tabs">
+                <button class="tab active" data-out="ps-inline">PowerShell (Inline)</button>
+                <button class="tab" data-out="ps-splat">PowerShell (Splat)</button>
+                <button class="tab" data-out="curl">cURL</button>
+            </div>
+            <div class="outpanel active" id="ps-inline">
+                <div class="out-toolbar">
+                    <button class="secondary" data-copy="#ps-inline-code">Copy</button>
+                </div>
+                <pre><code id="ps-inline-code" class="code"></code></pre>
+            </div>
+            <div class="outpanel" id="ps-splat">
+                <div class="out-toolbar">
+                    <button class="secondary" data-copy="#ps-splat-code">Copy</button>
+                </div>
+                <pre><code id="ps-splat-code" class="code"></code></pre>
+            </div>
+            <div class="outpanel" id="curl">
+                <div class="out-toolbar">
+                    <button class="secondary" data-copy="#curl-code">Copy</button>
+                </div>
+                <pre><code id="curl-code" class="code"></code></pre>
+            </div>
+
+            <div class="row right mt">
+                <button id="export-ps1" type="button">Export .ps1</button>
+            </div>
+
+            <div id="hints" class="hints"></div>
+        </section>
+    </main>
+
+    <footer class="app-footer">
+        <small>Client‑only. No requests are sent. Monaco loads from CDN if online; falls back to textarea when
+            offline.</small>
+    </footer>
+
+    <!-- Monaco (optional). Loads only if available; app falls back gracefully. -->
+    <script>
+        window.__USE_MONACO__ = true; // flip to false to force fallback
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.min.js"
+        onload="window.__monacoLoaderLoaded = true"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>
